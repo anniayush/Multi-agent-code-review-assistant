@@ -26,6 +26,14 @@ export async function register(email, password) {
   return (await request('/register', { method: 'POST', body: JSON.stringify({ email, password }) })).user;
 }
 
+export async function requestPasswordReset(email) {
+  return request('/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+}
+
+export async function resetPassword(token, password) {
+  return request('/reset-password', { method: 'POST', body: JSON.stringify({ token, password }) });
+}
+
 export async function signOut() {
   await request('/logout', { method: 'POST' });
 }

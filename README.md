@@ -131,10 +131,12 @@ The frontend calls these through its same-origin `/auth` Vite proxy:
 | --- | --- | --- |
 | `POST` | `/auth/register` | Create an account and start a session. |
 | `POST` | `/auth/login` | Verify an account and start a session. |
+| `POST` | `/auth/forgot-password` | Request a one-time password reset link. |
+| `POST` | `/auth/reset-password` | Set a new password with a valid reset token. |
 | `GET` | `/auth/me` | Return the current session user. |
 | `POST` | `/auth/logout` | End the current session. |
 
-The Node service uses an HttpOnly, SameSite=Lax session cookie and hashes passwords with Node's built-in scrypt implementation. The JSON user store and in-memory session map are intended for local development, not multi-process or production deployment.
+The Node service uses an HttpOnly, SameSite=Lax session cookie and hashes passwords with Node's built-in scrypt implementation. Reset links expire after 30 minutes and can only be used once. During local development, the reset page link is shown in the login screen after a request. To send reset emails, set `RESEND_API_KEY`, `EMAIL_FROM` to a verified Resend sender, and `APP_URL` to the public frontend origin. The JSON user store and in-memory session map are intended for local development, not multi-process or production deployment.
 
 ## Project structure
 

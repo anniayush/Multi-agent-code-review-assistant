@@ -7,6 +7,8 @@ import {
   deleteSession,
   getSession,
   register,
+  requestPasswordReset,
+  resetPassword,
   safeUser,
 } from './auth.js';
 
@@ -62,6 +64,17 @@ async function handle(request, response) {
         : await authenticate(body.email, body.password);
       const token = createSession(user);
       return sendJson(response, 200, { user: safeUser(user) }, { 'Set-Cookie': sessionCookieHeader(token) });
+    }
+
+    if (request.method === 'POST' && path === '/auth/forgot-password') {
+      const body = await readBody(request);
+      return sendJson(response, 200, await requestPasswordReset(body.email));
+    }
+
+    if (request.method === 'POST' && path === '/auth/reset-password') {
+      const body = await readBody(request);
+      await resetPassword(body.token, body.password);
+      return sendJson(response, 200, { message: 'Your password has been reset. You can sign in now.' });
     }
 
     if (request.method === 'POST' && path === '/auth/logout') {

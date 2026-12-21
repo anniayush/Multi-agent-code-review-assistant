@@ -30,3 +30,19 @@ export function saveUser(user) {
   writeFileSync(usersPath, `${JSON.stringify(users, null, 2)}\n`, { mode: 0o600 });
   return user;
 }
+
+export function updateUser(user) {
+  const users = listUsers();
+  const index = users.findIndex((item) => item.id === user.id);
+  if (index < 0) throw new Error('The account could not be updated.');
+  users[index] = user;
+  writeFileSync(usersPath, `${JSON.stringify(users, null, 2)}\n`, { mode: 0o600 });
+  return user;
+}
+
+export function findUserByResetTokenHash(tokenHash) {
+  const now = Date.now();
+  return listUsers().find((user) => (
+    user.resetTokenHash === tokenHash && Date.parse(user.resetTokenExpiresAt || '') > now
+  )) || null;
+}
