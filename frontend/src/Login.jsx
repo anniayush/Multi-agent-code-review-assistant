@@ -1,12 +1,24 @@
 import { useState } from 'react';
 import { ArrowUpRight, LogIn, Moon, Sparkles, Sun } from 'lucide-react';
 
+const SAVED_EMAILS_KEY = 'reviewpilot.saved-emails';
+
+function readSavedEmails() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED_EMAILS_KEY) || '[]');
+    return Array.isArray(saved) ? saved.filter((item) => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 function Login({ theme, onToggleTheme, onSignIn }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [savedEmails, setSavedEmails] = useState(readSavedEmails);
 
   async function submit(event) {
     event.preventDefault();
@@ -14,6 +26,14 @@ function Login({ theme, onToggleTheme, onSignIn }) {
     setError('');
     try {
       await onSignIn(email, password, creatingAccount ? 'register' : 'login');
+      const normalizedEmail = email.trim().toLowerCase();
+      const updatedEmails = [normalizedEmail, ...savedEmails.filter((item) => item !== normalizedEmail)].slice(0, 5);
+      try {
+        localStorage.setItem(SAVED_EMAILS_KEY, JSON.stringify(updatedEmails));
+        setSavedEmails(updatedEmails);
+      } catch {
+        // Sign-in should still succeed if browser storage is unavailable.
+      }
       setPassword('');
     } catch (err) {
       setError(err.message || 'Could not sign in.');
@@ -41,6 +61,10 @@ function Login({ theme, onToggleTheme, onSignIn }) {
         <form className="login-form" onSubmit={submit}>
           <label htmlFor="login-email">EMAIL</label>
           <input id="login-email" type="email" autoComplete="username" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          {!creatingAccount && savedEmails.length > 0 && <div className="saved-emails" aria-label="Saved email addresses">
+            <span>Continue with</span>
+            {savedEmails.map((savedEmail) => <button key={savedEmail} type="button" onClick={() => setEmail(savedEmail)}>{savedEmail}</button>)}
+          </div>}
           <label htmlFor="login-password">PASSWORD</label>
           <input id="login-password" type="password" autoComplete={creatingAccount ? 'new-password' : 'current-password'} placeholder={creatingAccount ? 'At least 8 characters' : 'Password'} value={password} onChange={(event) => setPassword(event.target.value)} minLength={creatingAccount ? 8 : undefined} required />
           {error && <p className="login-error" role="alert">{error}</p>}
