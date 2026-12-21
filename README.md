@@ -1,67 +1,214 @@
 # ReviewPilot
 
-Multi-agent pull request review assistant built with **FastAPI** and **LangGraph**. It routes changed code through focused security, style, and test reviewers, consolidates findings, then waits for a human approval decision before publishing.
+ReviewPilot is a local-first code review assistant with a React interface, a FastAPI review API, and a small Node.js authentication service. Submit a pull request diff, inspect the findings, and decide whether to approve or reject the review.
+
+> **Project status:** this is a development starter, not a production review service. The security reviewer uses a narrow heuristic; the style and test reviewers currently return no findings. The default LLM provider is a no-network mock, and publishing does not yet create a GitHub comment.
+
+## What it does
+
+- Accepts a repository name, pull request number, and unified diff from the web UI.
+- Routes the diff through a LangGraph review workflow.
+- Shows findings with severity, location, category, and suggestions.
+- Lets a person approve or reject a run.
+- Includes a visual **How it works** page that explains the workflow and points to its source files.
+- Provides local account registration and sign-in through a separate Node.js service.
+- Supports light and dark appearance modes.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  GH[GitHub PR / webhook] --> API[FastAPI]
-  API --> S[Supervisor]
-  S --> Sec[Security]
-  S --> Sty[Style]
-  S --> T[Test coverage]
-  Sec --> A[Aggregate and rank]
-  Sty --> A
-  T --> A
-  A --> H[Human approval]
-  H -->|approve| P[Publisher]
+  Browser[React browser UI] -->|Vite proxy| Auth[Node auth API :8001]
+  Browser -->|Vite proxy| Review[FastAPI review API :8000]
+  Review --> Supervisor[Supervisor]
+  Supervisor -->|always| Style[Style reviewer]
+  Supervisor -->|always| Tests[Test reviewer]
+  Supervisor -->|when sensitive diff matches| Security[Security reviewer]
+  Style --> Merge[Aggregate findings]
+  Tests --> Merge
+  Security --> Merge
+  Merge --> Approval[Human approval]
+  Approval -->|approved| Publisher[Publisher]
+  Approval -->|rejected or pending| End[End]
 ```
+
+The frontend is served at `http://127.0.0.1:5187`. Vite proxies `/api` and `/health` to FastAPI on port `8000`, and `/auth` to the Node service on port `8001`.
+
+### Review flow
+
+1. `POST /api/reviews` creates a run and passes the submitted diff to the graph.
+2. The supervisor always selects style and test review. It adds security review when sensitive terms or paths match.
+3. Selected reviewers return findings. The aggregator deduplicates and sorts them by severity.
+4. The approval node marks the run as `pending_approval` until the user chooses an action.
+5. Approval invokes the graph with `approved=true`; the publisher currently updates the run status but does not post a GitHub comment. Rejection marks the run `rejected`.
+
+## Requirements
+
+- Python 3.11 or newer
+- Node.js 20.19+ or 22.12+ (required by the installed Vite version)
+- npm
 
 ## Quick start
 
-Python 3.11 or newer and Node.js 18 or newer are required. On macOS, install Python 3.12 with Homebrew if needed:
+Run these commands from the project root:
 
 ```bash
-brew install python@3.12
-"$(brew --prefix python@3.12)/bin/python3.12" --version
-"$(brew --prefix python@3.12)/bin/python3.12" -m venv .venv
+# Create and activate the Python environment
+python3.12 -m venv .venv
 source .venv/bin/activate
-python3 --version
-python3 -m pip install -r requirements.txt
-python3 -m pip install -e '.[dev]'
-cp .env.example .env
+
+# Install Python dependencies and this project
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip install -e .
+
+# Install the root Nodemon dependency and frontend dependencies
+npm install
 npm --prefix frontend install
+
+# Create local configuration
+cp .env.example .env
+
+# Start the frontend, review API, and auth API
 npm run dev
 ```
 
-If `python3 --version` inside the activated environment is below 3.11, remove that environment and create it with a Python 3.11+ executable. For example, after installing Python 3.12, use the full `python3.12` path shown above.
+Open **http://127.0.0.1:5187**. Choose **Create an account** on the login page, then enter an email and a password of at least eight characters. Keep the terminal running; press `Ctrl+C` to stop the development services.
 
-`npm run dev` starts the React app at `http://127.0.0.1:5187`, the FastAPI review API at `http://127.0.0.1:8000`, and the Node.js auth API at `http://127.0.0.1:8001`, under Nodemon. Nodemon watches the server and backend source; edits restart the development processes. Open the frontend URL to create an account or sign in, submit a diff, view findings, approve or reject a review, or select **How it works** in the sidebar to explore the review pipeline. The Node auth service hashes passwords with scrypt and stores local user records in the ignored `backend/data/users.json` file. It is intended for local development and keeps sessions in memory, so active sessions end when the service restarts. Use the theme button to switch between light and dark appearance. Keep the command running; press Ctrl+C to stop the services. To run only the Python backend, use `python3 -m uvicorn reviewpilot.api.main:app --reload` in the activated virtual environment; to run only auth, use `npm run dev:auth`.
+If `python3.12` is not available, use another Python 3.11+ executable to create `.venv`. Then activate it and verify the version with `python --version` before installing dependencies.
 
-Open `http://localhost:8000/docs`. Start a local diff review with `POST /api/reviews`, inspect findings, and use the approve or reject route. GitHub webhook requests require a configured `GITHUB_WEBHOOK_SECRET` and a valid `X-Hub-Signature-256` header.
+## Environment configuration
 
-Docker Compose is available with `docker compose up --build`. The included demo API stores runs in process memory; the SQLite and checkpointer modules are extension points, and the Compose Postgres service is ready for a durable adapter.
+The Python API reads `.env` using the settings in `src/reviewpilot/config.py`. See [.env.example](.env.example) for the available values.
 
-## Demo
+| Variable | Purpose | Current behavior |
+| --- | --- | --- |
+| `APP_ENV` | Environment label | Defaults to `development`. |
+| `DATABASE_URL` | Planned durable review storage | Review runs currently stay in process memory. |
+| `GITHUB_TOKEN` | GitHub API access | No current review flow uses it to publish comments. |
+| `GITHUB_WEBHOOK_SECRET` | Verify GitHub webhook signatures | The webhook endpoint validates the HMAC signature and acknowledges the event; it does not start a review yet. |
+| `LLM_PROVIDER` | Reviewer provider selection | Defaults to `mock`; provider integration is an extension point. |
+| `LLM_API_KEY`, `LLM_MODEL` | Future LLM provider configuration | Not used by the current mock reviewer. |
+| `MIN_SEVERITY` | Intended finding threshold | Defaults to `low`; the aggregator currently uses its default threshold. |
+| `AUTO_PUBLISH` | Intended publishing policy | Defaults to `false`; publishing remains a status-only placeholder. |
 
-The repository currently has no recorded demo capture. A GIF can be added here after running the API and capturing the Swagger flow.
+Do not commit `.env` or real credentials. The Node auth service stores account email addresses and scrypt password hashes in the ignored local file `backend/data/users.json`. Session tokens are kept in memory and are cleared when the auth process restarts.
 
-## Evaluation snapshot
+## API reference
 
-| System | Cases | Precision | Recall | Latency | Cost |
-|---|---:|---:|---:|---:|---:|
-| ReviewPilot (starter) | 0 | N/A | N/A | N/A | $0.00 |
-| Single-call baseline | 0 | N/A | N/A | N/A | $0.00 |
+FastAPI's interactive documentation is available at **http://127.0.0.1:8000/docs**.
 
-The evaluation harness is `evals/run_eval.py`; metrics stay blank until a labeled dataset is supplied. No performance claims are made by this starter.
+### Review routes
 
-## Limitations
+| Method | Route | Description |
+| --- | --- | --- |
+| `GET` | `/health` | API health check. |
+| `POST` | `/api/reviews` | Start a review using `{ "owner", "repo", "pull_number", "diff" }`. |
+| `GET` | `/api/reviews` | List review run IDs and statuses. |
+| `GET` | `/api/reviews/{run_id}` | Get a review and its findings. |
+| `POST` | `/api/reviews/{run_id}/approve` | Approve a review. |
+| `POST` | `/api/reviews/{run_id}/reject` | Reject a review. |
+| `POST` | `/api/webhooks/github` | Verify and acknowledge a GitHub webhook. |
 
-- The built-in style and test reviewers return no findings. Security detection is a narrow credential heuristic.
-- The default provider is a no-network mock; configure a provider implementation before expecting LLM review.
-- Runs are held in process memory, so the API is not durable or multi-worker safe yet.
-- GitHub comment publishing and webhook-to-review dispatch need deployment-specific credentials and policy wiring.
-- Findings should be reviewed by a person before publication.
+Example request:
 
-See [docs/architecture.md](docs/architecture.md) and [docs/design-decisions.md](docs/design-decisions.md).
+```bash
+curl -X POST http://127.0.0.1:8000/api/reviews \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "owner": "acme",
+    "repo": "payments-api",
+    "pull_number": 42,
+    "diff": "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1,2 @@\n value = 1\n+password = \"example-secret\""
+  }'
+```
+
+### Authentication routes
+
+The frontend calls these through its same-origin `/auth` Vite proxy:
+
+| Method | Route | Description |
+| --- | --- | --- |
+| `POST` | `/auth/register` | Create an account and start a session. |
+| `POST` | `/auth/login` | Verify an account and start a session. |
+| `GET` | `/auth/me` | Return the current session user. |
+| `POST` | `/auth/logout` | End the current session. |
+
+The Node service uses an HttpOnly, SameSite=Lax session cookie and hashes passwords with Node's built-in scrypt implementation. The JSON user store and in-memory session map are intended for local development, not multi-process or production deployment.
+
+## Project structure
+
+```text
+.
+├── backend/                       # Node.js authentication service
+│   ├── auth.js                    # Registration, password verification, sessions
+│   ├── server.js                  # HTTP routes and cookie handling
+│   └── user-store.js              # Local JSON user persistence
+├── frontend/
+│   ├── index.html                 # Vite HTML entry point
+│   ├── vite.config.js             # Dev server and API proxies
+│   └── src/
+│       ├── App.jsx                # Review UI, navigation, workflow visualizer
+│       ├── Login.jsx              # Sign-in and account creation screen
+│       ├── auth.js                # Browser API client for Node auth service
+│       ├── main.jsx               # React entry point
+│       └── styles.css             # Layout, responsive styles, themes
+├── src/reviewpilot/
+│   ├── api/                       # FastAPI routes and webhook handling
+│   ├── graph/                     # LangGraph state, graph, and reviewer nodes
+│   ├── github/                    # GitHub client and diff parsing
+│   ├── llm/                       # Reviewer interface and prompt files
+│   ├── observability/             # Cost and tracing extension points
+│   ├── schemas/                   # Pydantic finding models
+│   ├── storage/                   # Database and checkpoint extensions
+│   └── tools/                     # Static analysis and repository helpers
+├── tests/
+│   ├── fixtures/                  # Sample diff and webhook payloads
+│   ├── integration/               # Graph integration tests
+│   └── unit/                      # Parser, aggregator, and webhook tests
+├── evals/                         # Evaluation runner and baseline data
+├── docs/                          # Architecture and design decisions
+├── .env.example                   # Local configuration template
+├── nodemon.json                   # Development watch configuration
+├── package.json                   # Node development scripts and Nodemon
+├── pyproject.toml                 # Python package and tooling configuration
+├── requirements.txt               # Python dependencies
+└── server.js                      # Starts the Python API, Node auth, and Vite
+```
+
+## Development commands
+
+```bash
+npm run dev                 # Start all local development services under Nodemon
+npm run dev:frontend        # Start only Vite
+npm run dev:backend         # Start only FastAPI
+npm run dev:auth            # Start only the Node auth service
+npm --prefix frontend run build  # Build the frontend for production
+```
+
+Nodemon watches the root launcher and backend source files. The Python API also runs Uvicorn's reload watcher.
+
+## Docker
+
+`docker compose up --build` is defined for the Python API and a PostgreSQL service. It does not start the React frontend or Node.js auth service, and the current review API still stores runs in process memory rather than using the configured database. The Compose file loads `.env`, so create it from `.env.example` first.
+
+## Tests and checks
+
+```bash
+pytest
+ruff check src tests
+mypy src/reviewpilot
+npm --prefix frontend run build
+```
+
+## Known limitations
+
+- The built-in security reviewer detects a narrow hard-coded credential pattern and reports placeholder file and line details.
+- The style and test reviewer nodes currently return empty finding lists.
+- The mock LLM provider performs no network calls and produces no LLM findings.
+- Review runs and approval state are kept in Python process memory; they are lost on restart and are not safe for multiple workers.
+- GitHub webhook events are verified and acknowledged, but not dispatched into a review.
+- The publisher currently sets a status only; it does not post a GitHub comment.
+- The local Node auth store is a JSON file and sessions are memory-only. Use a persistent database, robust session storage, HTTPS, rate limiting, and deployment-specific security controls before exposing authentication publicly.
+
+More detail is available in [docs/architecture.md](docs/architecture.md) and [docs/design-decisions.md](docs/design-decisions.md).
