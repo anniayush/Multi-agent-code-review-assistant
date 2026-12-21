@@ -18,18 +18,18 @@ ReviewPilot is a local-first code review assistant with a React interface, a Fas
 
 ```mermaid
 flowchart LR
-  Browser[React browser UI] -->|Vite proxy| Auth[Node auth API :8001]
-  Browser -->|Vite proxy| Review[FastAPI review API :8000]
-  Review --> Supervisor[Supervisor]
-  Supervisor -->|always| Style[Style reviewer]
-  Supervisor -->|always| Tests[Test reviewer]
-  Supervisor -->|when sensitive diff matches| Security[Security reviewer]
-  Style --> Merge[Aggregate findings]
+  Browser["React browser UI"] -->|"Vite proxy"| Auth["Node auth API on port 8001"]
+  Browser -->|"Vite proxy"| Review["FastAPI review API on port 8000"]
+  Review --> Supervisor["Supervisor"]
+  Supervisor -->|"always"| Style["Style reviewer"]
+  Supervisor -->|"always"| Tests["Test reviewer"]
+  Supervisor -->|"when sensitive diff matches"| Security["Security reviewer"]
+  Style --> Merge["Aggregate findings"]
   Tests --> Merge
   Security --> Merge
-  Merge --> Approval[Human approval]
-  Approval -->|approved| Publisher[Publisher]
-  Approval -->|rejected or pending| End[End]
+  Merge --> Approval["Human approval"]
+  Approval -->|"approved"| Publisher["Publisher"]
+  Approval -->|"rejected or pending"| Finish["Finish"]
 ```
 
 The frontend is served at `http://127.0.0.1:5187`. Vite proxies `/api` and `/health` to FastAPI on port `8000`, and `/auth` to the Node service on port `8001`.
