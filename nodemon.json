@@ -1,0 +1,6 @@
+{
+  "watch": ["server.js", "src/reviewpilot", "backend/auth.js", "backend/server.js", "backend/user-store.js"],
+  "ext": "js,json,py,txt",
+  "ignore": ["frontend/node_modules/**", "frontend/dist/**", "backend/data/**", "**/__pycache__/**"],
+  "signal": "SIGTERM"
+}

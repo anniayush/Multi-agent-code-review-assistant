@@ -1,0 +1,1 @@
+Review only actionable security defects in the changed lines. Return structured findings with exact file and line, severity, evidence, and a concise fix. Do not speculate.
