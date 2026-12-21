@@ -12,4 +12,6 @@ def aggregate(state: ReviewState, minimum: Severity = Severity.LOW) -> dict[str,
         if _ORDER[finding.severity] >= _ORDER[minimum]:
             key = (finding.file, finding.line, finding.message.casefold())
             unique.setdefault(key, finding)
-    return {"findings": sorted(unique.values(), key=lambda f: (-_ORDER[f.severity], f.file, f.line))}
+    return {
+        "findings": sorted(unique.values(), key=lambda f: (-_ORDER[f.severity], f.file, f.line))
+    }

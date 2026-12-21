@@ -1,6 +1,7 @@
 """Construct a review graph with parallel specialty reviewers."""
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 
 from reviewpilot.graph.edges import route_approval
 from reviewpilot.graph.nodes.aggregator import aggregate
@@ -13,11 +14,7 @@ from reviewpilot.graph.nodes.tests import tests
 from reviewpilot.graph.state import ReviewState
 
 
-def _merge_findings(left: list, right: list) -> list:
-    return left + right
-
-
-def build_graph():
+def build_graph() -> CompiledStateGraph[ReviewState, None, ReviewState, ReviewState]:
     """Build and compile the LangGraph workflow."""
     graph = StateGraph(ReviewState)
     graph.add_node("supervisor", supervisor)
@@ -28,7 +25,11 @@ def build_graph():
     graph.add_node("approval", human_approval)
     graph.add_node("publisher", publisher)
     graph.add_edge(START, "supervisor")
-    graph.add_conditional_edges("supervisor", lambda s: s["reviewers"], {"security": "security", "style": "style", "tests": "tests"})
+    graph.add_conditional_edges(
+        "supervisor",
+        lambda s: s["reviewers"],
+        {"security": "security", "style": "style", "tests": "tests"},
+    )
     graph.add_edge("security", "aggregate")
     graph.add_edge("style", "aggregate")
     graph.add_edge("tests", "aggregate")

@@ -8,5 +8,8 @@ def test_added_line_numbers_are_new_file_lines() -> None:
 
 
 def test_multiple_files_are_separated() -> None:
-    diff = "diff --git a/a b/a\n+++ b/a\n@@ -0,0 +1 @@\n+x\ndiff --git a/b b/b\n+++ b/b\n@@ -0,0 +1 @@\n+y\n"
+    diff = (
+        "diff --git a/a b/a\n+++ b/a\n@@ -0,0 +1 @@\n+x\n"
+        "diff --git a/b b/b\n+++ b/b\n@@ -0,0 +1 @@\n+y\n"
+    )
     assert [h.file for h in parse_unified_diff(diff)] == ["a", "b"]

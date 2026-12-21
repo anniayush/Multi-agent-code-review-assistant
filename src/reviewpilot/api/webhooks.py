@@ -18,7 +18,11 @@ def verify_signature(body: bytes, signature: str | None, secret: str) -> bool:
 
 
 @router.post("/webhooks/github")
-async def github_webhook(request: Request, x_hub_signature_256: str | None = Header(default=None), x_github_event: str = Header(default="")) -> dict[str, str]:
+async def github_webhook(
+    request: Request,
+    x_hub_signature_256: str | None = Header(default=None),
+    x_github_event: str = Header(default=""),
+) -> dict[str, str]:
     body = await request.body()
     if not verify_signature(body, x_hub_signature_256, get_settings().github_webhook_secret):
         raise HTTPException(status_code=401, detail="Invalid webhook signature")

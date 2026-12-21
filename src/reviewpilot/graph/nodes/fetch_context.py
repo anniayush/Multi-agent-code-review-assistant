@@ -10,5 +10,8 @@ async def fetch_context(state: ReviewState, client: GitHubClient | None = None) 
     if client is None:
         return {"pr": {"title": "Local review", "body": ""}, "diff": state.get("diff", "")}
     owner, repo, number = state["owner"], state["repo"], state["pull_number"]
-    pr, diff = await client.get_pull_request(owner, repo, number), await client.get_diff(owner, repo, number)
+    pr, diff = (
+        await client.get_pull_request(owner, repo, number),
+        await client.get_diff(owner, repo, number),
+    )
     return {"pr": pr, "diff": diff}
